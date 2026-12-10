@@ -1,3 +1,4 @@
+from multiprocessing import Value
 import re
 from datetime import datetime
 
@@ -76,6 +77,11 @@ def register_vendor():
                 print("Invalid input: Enter valid date format (YYYY-MM-DD)")
 
     vendor_info["documents"] = []
+    vendor_info["review"] = {
+        "status": "NOT REVIEWED",
+        "comment": "",
+        "reviewed_at": None,
+    }
 
     vendors.append(vendor_info)
     vendor_counter += 1
@@ -338,6 +344,119 @@ def validate_documents(vendor_id):
             )
 
 
+def generate_readiness_report(vendor_id):
+    vendor_id = vendor_id.strip().upper()
+    selected_vendor = None
+
+    for vendor in vendors:
+        if vendor["vendor_id"] == vendor_id:
+            print("Vendor found successfully:\n")
+            selected_vendor = vendor
+            print("Vendor ID:", selected_vendor["vendor_id"])
+            print("Company Name:", selected_vendor["company_name"])
+            break
+
+    if selected_vendor is None:
+        print("Vendor not found.")
+        return
+
+    total_required_docs = len(DOCUMENT_CATEGORIES)
+
+    total_submitted_docs = len(selected_vendor["documents"])
+
+    total_missing_docs = total_required_docs - total_submitted_docs
+
+    today = datetime.today().date()
+    expired_docs = []
+
+    for doc in selected_vendor["documents"]:
+        expiry_date = datetime.strptime(doc["expiry_date"], "%Y-%m-%d").date()
+
+        if expiry_date < today:
+            expired_docs.append(doc)
+
+    total_expired_docs = len(expired_docs)
+
+    # readiness status
+    if total_expired_docs > 0:
+        readiness_status = "NOT READY"
+    elif total_missing_docs > 0:
+        readiness_status = "PENDING"
+    else:
+        readiness_status = "READY"
+
+    print("\n-----------Vendor Readiness Report-----------\n")
+    print(f"Total Required Documents: {total_required_docs}")
+    print(f"Total Submitted Documents: {total_submitted_docs}")
+    print(f"Total Missing Documents: {total_missing_docs}")
+    print(f"Total Expired Documents: {total_expired_docs}\n")
+    print(f"Current Vendor Readiness Status based on documents: {readiness_status}")
+
+
+def review_vendor_submission(vendor_id):
+    vendor_id = vendor_id.strip().upper()
+
+    selected_vendor = None
+
+    for vendor in vendors:
+        if vendor["vendor_id"] == vendor_id:
+            print("Vendor found successfully:\n")
+            selected_vendor = vendor
+            print("Vendor ID:", selected_vendor["vendor_id"])
+            print("Company Name:", selected_vendor["company_name"])
+            break
+
+    if selected_vendor is None:
+        print("Vendor not found.")
+        return
+
+    print("Current Review Status:", selected_vendor["review"]["status"])
+    print("Previous Review Comment:", selected_vendor["review"]["comment"])
+
+    while True:
+        print("\nReview Decision:")
+        print("1. Approve\n2. Reject\n3. Requires Corrections\n")
+
+        try:
+            decision = int(input("Select Decision: "))
+
+            if decision < 1 or decision > 3:
+                print("Enter valid input for Decision(1-3)")
+            else:
+                break
+
+        except ValueError:
+            print("Invalid Input: Enter valid choice.")
+
+    decision_status = ""
+
+    if decision == 1:
+        decision_status = "APPROVED"
+    elif decision == 2:
+        decision_status = "REJECTED"
+    elif decision == 3:
+        decision_status = "CORRECTIONS REQUIRED"
+
+    while True:
+        comments = input("Enter Review Comments:\n").strip()
+
+        if comments == "":
+            print("Invalid input: cannot be empty or contain only spaces.")
+        else:
+            break
+
+    selected_vendor["review"]["status"] = decision_status
+    selected_vendor["review"]["comment"] = comments
+    selected_vendor["review"]["reviewed_at"] = datetime.now().strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
+
+    print("Review Confirmation:")
+    print(f"Vendor ID: {selected_vendor['vendor_id']}")
+    print(f"Updated Review Status: {selected_vendor['review']['status']}")
+    print(f"Review Completed at: {selected_vendor['review']['reviewed_at']}")
+
+
 while True:
     print(
         "\n=======================================================\n          VENDOR ONBOARDING READINESS SYSTEM      \n=======================================================\n"
@@ -375,9 +494,13 @@ while True:
                 vendor_id = input("Enter Vendor Id to Validate Documents: ")
                 validate_documents(vendor_id)
 
-            # case 7:
-            #     vendor_id = input("Enter Vendor Id to get Document Report")
-            # generate_readiness_report(vendor_id)
+            case 7:
+                vendor_id = input("Enter Vendor Id to get Document Report: ")
+                generate_readiness_report(vendor_id)
+
+            case 8:
+                vendor_id = input("Enter Vendor Id to Review Vendor Submission: ")
+                review_vendor_submission(vendor_id)
 
             case 9:
                 print("Exiting Vendor Onboarding System")
