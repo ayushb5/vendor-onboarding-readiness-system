@@ -3,6 +3,12 @@ from datetime import datetime
 
 vendors = []
 vendor_counter = 1
+DOCUMENT_CATEGORIES = [
+    "Business Registration Certificate",
+    "Tax Registration Certificate",
+    "Business Address Proof",
+    "Identity Proof",
+]
 
 
 def register_vendor():
@@ -128,47 +134,208 @@ def search_vendor(search):
 
 
 def submit_documents(vendor_id):
-    document_categories = [
-        "Business Registration Certificate",
-        "Tax Registration Certificate",
-        "Business Address Proof",
-        "Identity Proof",
-    ]
-
-    if not vendors:
-        print("No vendors registered yet.")
-        return
-
-    found = False
 
     vendor_id = vendor_id.strip().upper()
+
+    selected_vendor = None
 
     for vendor in vendors:
         if vendor["vendor_id"] == vendor_id:
             print(f"Vendor Found: {vendor['company_name']}")
-            found = True
+            selected_vendor = vendor
             break
 
-    if not found:
+    if selected_vendor is None:
         print("Vendor not found.")
         return
 
     print("\nRequired Documents:\n")
     category_counter = 1
-    for category in document_categories:
+    for category in DOCUMENT_CATEGORIES:
         print(f"{category_counter}. {category}")
         category_counter += 1
 
     while True:
-        category_no = int(input("Select document category (1-4): "))
+        try:
+            category_no = int(input("Select document category (1-4): "))
+        except ValueError:
+            print("Invalid value: Enter a number.")
+            continue
+
         if category_no < 1 or category_no > 4:
             print("Invalid input: Please enter input correctly.")
         else:
             break
 
+    selected_category = DOCUMENT_CATEGORIES[category_no - 1]
+
+    category_exists = False
+    for doc in selected_vendor["documents"]:
+        if doc["document_type"] == selected_category:
+            category_exists = True
+            break
+
+    if category_exists:
+        print("This vendor has already submitted this document category.")
+        return
+
+    print("Document category selected: ", selected_category)
+
+    while True:
+        document_number = input("Enter Document Number:").strip().upper()
+
+        if document_number == "":
+            print("Invalid input: cannot be empty or contain only spaces.")
+            continue
+
+        duplicate_found = False
+        for vendor in vendors:
+            for doc in vendor["documents"]:
+                if doc["document_number"] == document_number:
+                    duplicate_found = True
+                    break
+
+            if duplicate_found:
+                break
+
+        if duplicate_found:
+            print(
+                f"Document with Number: {document_number} already exists..., please enter the new document number."
+            )
+            continue
+        else:
+            break
+
+    while True:
+        document_name = input(
+            "Enter Document Name (Example: ABC_Tax_Certificate.pdf): "
+        ).strip()
+
+        if document_name == "":
+            print("Invalid input: cannot be empty or contain only spaces.")
+        else:
+            break
+
+    while True:
+        submission_date = input("Enter Submission Date(YYYY-MM-DD): ").strip()
+        if submission_date == "":
+            print("Invalid input: cannot be empty or contain only spaces.")
+        else:
+            try:
+                submission_date_obj = datetime.strptime(submission_date, "%Y-%m-%d")
+                break
+            except ValueError:
+                print("Invalid input: Enter valid date format (YYYY-MM-DD)")
+
+    while True:
+        expiry_date = input("Enter Expiry Date(YYYY-MM-DD): ").strip()
+        if expiry_date == "":
+            print("Invalid input: cannot be empty or contain only spaces.")
+            continue
+
+        try:
+            expiry_date_obj = datetime.strptime(expiry_date, "%Y-%m-%d")
+        except ValueError:
+            print("Invalid input: Enter valid date format (YYYY-MM-DD)")
+            continue
+
+        if expiry_date_obj <= submission_date_obj:
+            print("Invalid input: Expiry date must be later than submission date.")
+            continue
+
+        break
+
+    document_info = {
+        "document_number": document_number,
+        "document_type": selected_category,
+        "document_name": document_name,
+        "submission_date": submission_date,
+        "expiry_date": expiry_date,
+    }
+
+    selected_vendor["documents"].append(document_info)
+    print("Document submitted successfully.")
+
+
+def view_vendor_documents(vendor_id):
+    vendor_id = vendor_id.strip().upper()
+    selected_vendor = None
     for vendor in vendors:
         if vendor["vendor_id"] == vendor_id:
-            vendor["document_category"] = category
+            print("Vendor found successfully:\n")
+            selected_vendor = vendor
+            print("Vendor ID:", selected_vendor["vendor_id"])
+            print("Company Name:", selected_vendor["company_name"])
+            break
+
+    if selected_vendor is None:
+        print("Vendor not found.")
+        return
+
+    if not selected_vendor["documents"]:
+        print("Document doesn't exist yet.")
+        return
+
+    print("\nDocuments")
+    for index, doc in enumerate(selected_vendor["documents"], start=1):
+        print(
+            f"{index}. {doc['document_type']}\nDocument Number: {doc['document_number']}\nDocument Name: {doc['document_name']}\nSubmission Date: {doc['submission_date']}\nExpiry Date: {doc['expiry_date']}\n"
+        )
+
+
+def validate_documents(vendor_id):
+    vendor_id = vendor_id.strip().upper()
+    selected_vendor = None
+
+    for vendor in vendors:
+        if vendor["vendor_id"] == vendor_id:
+            print("Vendor found successfully:\n")
+            selected_vendor = vendor
+            print("Vendor ID:", selected_vendor["vendor_id"])
+            print("Company Name:", selected_vendor["company_name"])
+            break
+
+    if selected_vendor is None:
+        print("Vendor not found.")
+        return
+
+    submitted_documents = {doc["document_type"] for doc in selected_vendor["documents"]}
+
+    missing_docs = [
+        category
+        for category in DOCUMENT_CATEGORIES
+        if category not in submitted_documents
+    ]
+
+    print("\n--- Missing Document Validation ---")
+    if not missing_docs:
+        print("All Documents are submitted.")
+    else:
+        print(f"Missing Documents: {len(missing_docs)}/{len(DOCUMENT_CATEGORIES)}")
+        for missing_doc in missing_docs:
+            print(missing_doc)
+
+    # validate for expired documents
+    today = datetime.today().date()
+    expired_docs = []
+
+    for doc in selected_vendor["documents"]:
+        expiry_date = datetime.strptime(doc["expiry_date"], "%Y-%m-%d").date()
+
+        if expiry_date < today:
+            expired_docs.append(doc)
+    print("\n--- Expiry Date Validation ---")
+    if not expired_docs:
+        print("No expired documents found.")
+    else:
+        print("\nExpired Documents")
+
+        for doc in expired_docs:
+            print(
+                f"Document Type: {doc['document_type']}\n"
+                f"Document Number: {doc['document_number']}\n"
+                f"Expiry Date: {doc['expiry_date']}\n"
+            )
 
 
 while True:
@@ -177,7 +344,7 @@ while True:
     )
 
     print(
-        "1. Register New Vendor\n2. View All Vendors\n3. Search Vendor\n4. Submit Documents\n5. Validate Documents\n6. Generate Readiness Report\n7. Review Vendor Submission\n8. Exit\n"
+        "1. Register New Vendor\n2. View All Vendors\n3. Search Vendor\n4. Submit Documents\n5. View Vendor Documents\n6. Validate Documents\n7. Generate Readiness Report\n8. Review Vendor Submission\n9. Exit\n"
     )
 
     try:
@@ -200,12 +367,24 @@ while True:
                 vendor_id = input("Enter Vendor Id to Select: ")
                 submit_documents(vendor_id)
 
-            case 8:
+            case 5:
+                vendor_id = input("Enter Vendor Id to get details of Documents: ")
+                view_vendor_documents(vendor_id)
+
+            case 6:
+                vendor_id = input("Enter Vendor Id to Validate Documents: ")
+                validate_documents(vendor_id)
+
+            # case 7:
+            #     vendor_id = input("Enter Vendor Id to get Document Report")
+            # generate_readiness_report(vendor_id)
+
+            case 9:
                 print("Exiting Vendor Onboarding System")
                 break
 
             case _:
-                print("Invalid choice. Please select between 1 and 8.")
+                print("Invalid choice. Please select between 1 and 9.")
 
     except ValueError:
         print("Invalid Input: Enter valid choice.")
