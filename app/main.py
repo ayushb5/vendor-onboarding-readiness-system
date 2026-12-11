@@ -1,7 +1,9 @@
-from multiprocessing import Value
 import re
 from datetime import datetime
+import json
+from pathlib import Path
 
+global vendors, vendor_counter
 vendors = []
 vendor_counter = 1
 DOCUMENT_CATEGORIES = [
@@ -10,6 +12,34 @@ DOCUMENT_CATEGORIES = [
     "Business Address Proof",
     "Identity Proof",
 ]
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = BASE_DIR / "data"
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+DATA_FILE = DATA_DIR / "vendors.json"
+
+
+def load_vendors():
+    global vendors
+    global vendor_counter
+
+    if not DATA_FILE.exists():
+        return
+
+    with open(DATA_FILE, "r", encoding="utf-8") as file:
+        vendors = json.load(file)
+
+    # restore vendor counter
+    vendor_counter = 1
+    for vendor in vendors:
+        current_number = int(vendor["vendor_id"][4:])
+        if current_number >= vendor_counter:
+            vendor_counter = current_number + 1
+            
+
+load_vendors()
 
 
 def register_vendor():
@@ -457,6 +487,13 @@ def review_vendor_submission(vendor_id):
     print(f"Review Completed at: {selected_vendor['review']['reviewed_at']}")
 
 
+def save_vendors():
+    with open(DATA_FILE, "w", encoding="utf-8") as file:
+        json.dump(vendors, file, indent=4)
+
+    print("Vendors Saved successfully.")
+
+
 while True:
     print(
         "\n=======================================================\n          VENDOR ONBOARDING READINESS SYSTEM      \n=======================================================\n"
@@ -504,6 +541,7 @@ while True:
 
             case 9:
                 print("Exiting Vendor Onboarding System")
+                save_vendors()
                 break
 
             case _:
