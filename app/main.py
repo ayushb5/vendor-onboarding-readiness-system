@@ -3,7 +3,6 @@ from datetime import datetime
 import json
 from pathlib import Path
 
-global vendors, vendor_counter
 vendors = []
 vendor_counter = 1
 DOCUMENT_CATEGORIES = [
@@ -22,22 +21,61 @@ DATA_FILE = DATA_DIR / "vendors.json"
 
 
 def load_vendors():
-    global vendors
-    global vendor_counter
+    global vendors, vendor_counter
 
     if not DATA_FILE.exists():
         return
 
-    with open(DATA_FILE, "r", encoding="utf-8") as file:
-        vendors = json.load(file)
+    try:
+        with open(DATA_FILE, "r", encoding="utf-8") as file:
+            vendors = json.load(file)
 
-    # restore vendor counter
-    vendor_counter = 1
-    for vendor in vendors:
-        current_number = int(vendor["vendor_id"][4:])
-        if current_number >= vendor_counter:
-            vendor_counter = current_number + 1
-            
+        if not isinstance(vendors, list):
+            print("Vendor data must be a list")
+            vendors = []
+            return
+
+        required_fields = {
+            "vendor_id",
+            "company_name",
+            "email",
+            "contact_person",
+            "contact_no",
+            "business_type",
+            "registration_date",
+            "documents",
+            "review",
+        }
+
+        for vendor in vendors:
+            if not isinstance(vendor, dict):
+                print("Vendor data must be a dictionary")
+                vendors = []
+                return
+
+            missing_fields = required_fields - vendor.keys()
+
+            if missing_fields:
+                print(
+                    f"Invalid vendor record. Missing fields: {', '.join(missing_fields)}"
+                )
+                vendors = []
+                return
+
+    except json.JSONDecodeError:
+        print("Error: Vendor data file contains invalid JSON.")
+    except OSError:
+        print("Error: Vendor data file couldn't be accessed or read.")
+
+    else:
+
+        # restore vendor counter
+        vendor_counter = 1
+        for vendor in vendors:
+            current_number = int(vendor["vendor_id"][4:])
+            if current_number >= vendor_counter:
+                vendor_counter = current_number + 1
+
 
 load_vendors()
 
@@ -169,21 +207,26 @@ def search_vendor(search):
         print("Vendor not found.")
 
 
+def get_vendor_by_id(vendor_id):
+    vendor_id = vendor_id.strip().upper()
+
+    for vendor in vendors:
+        if vendor["vendor_id"] == vendor_id:
+            return vendor
+
+    return None
+
+
 def submit_documents(vendor_id):
 
     vendor_id = vendor_id.strip().upper()
 
-    selected_vendor = None
-
-    for vendor in vendors:
-        if vendor["vendor_id"] == vendor_id:
-            print(f"Vendor Found: {vendor['company_name']}")
-            selected_vendor = vendor
-            break
+    selected_vendor = get_vendor_by_id(vendor_id)
 
     if selected_vendor is None:
         print("Vendor not found.")
         return
+    print(f"Vendor Found: {selected_vendor['company_name']}")
 
     print("\nRequired Documents:\n")
     category_counter = 1
@@ -295,18 +338,15 @@ def submit_documents(vendor_id):
 
 def view_vendor_documents(vendor_id):
     vendor_id = vendor_id.strip().upper()
-    selected_vendor = None
-    for vendor in vendors:
-        if vendor["vendor_id"] == vendor_id:
-            print("Vendor found successfully:\n")
-            selected_vendor = vendor
-            print("Vendor ID:", selected_vendor["vendor_id"])
-            print("Company Name:", selected_vendor["company_name"])
-            break
+    selected_vendor = get_vendor_by_id(vendor_id)
 
     if selected_vendor is None:
         print("Vendor not found.")
         return
+
+    print("Vendor found successfully:\n")
+    print("Vendor ID:", selected_vendor["vendor_id"])
+    print("Company Name:", selected_vendor["company_name"])
 
     if not selected_vendor["documents"]:
         print("Document doesn't exist yet.")
@@ -319,21 +359,30 @@ def view_vendor_documents(vendor_id):
         )
 
 
+def get_expired_documents(vendor):
+    today = datetime.today().date()
+    expired_docs = []
+
+    for doc in vendor["documents"]:
+        expiry_date = datetime.strptime(doc["expiry_date"], "%Y-%m-%d").date()
+
+        if expiry_date < today:
+            expired_docs.append(doc)
+
+    return expired_docs
+
+
 def validate_documents(vendor_id):
     vendor_id = vendor_id.strip().upper()
-    selected_vendor = None
-
-    for vendor in vendors:
-        if vendor["vendor_id"] == vendor_id:
-            print("Vendor found successfully:\n")
-            selected_vendor = vendor
-            print("Vendor ID:", selected_vendor["vendor_id"])
-            print("Company Name:", selected_vendor["company_name"])
-            break
+    selected_vendor = get_vendor_by_id(vendor_id)
 
     if selected_vendor is None:
         print("Vendor not found.")
         return
+
+    print("Vendor found successfully:\n")
+    print("Vendor ID:", selected_vendor["vendor_id"])
+    print("Company Name:", selected_vendor["company_name"])
 
     submitted_documents = {doc["document_type"] for doc in selected_vendor["documents"]}
 
@@ -352,14 +401,8 @@ def validate_documents(vendor_id):
             print(missing_doc)
 
     # validate for expired documents
-    today = datetime.today().date()
-    expired_docs = []
+    expired_docs = get_expired_documents(selected_vendor)
 
-    for doc in selected_vendor["documents"]:
-        expiry_date = datetime.strptime(doc["expiry_date"], "%Y-%m-%d").date()
-
-        if expiry_date < today:
-            expired_docs.append(doc)
     print("\n--- Expiry Date Validation ---")
     if not expired_docs:
         print("No expired documents found.")
@@ -376,19 +419,15 @@ def validate_documents(vendor_id):
 
 def generate_readiness_report(vendor_id):
     vendor_id = vendor_id.strip().upper()
-    selected_vendor = None
-
-    for vendor in vendors:
-        if vendor["vendor_id"] == vendor_id:
-            print("Vendor found successfully:\n")
-            selected_vendor = vendor
-            print("Vendor ID:", selected_vendor["vendor_id"])
-            print("Company Name:", selected_vendor["company_name"])
-            break
+    selected_vendor = get_vendor_by_id(vendor_id)
 
     if selected_vendor is None:
         print("Vendor not found.")
         return
+
+    print("Vendor found successfully:\n")
+    print("Vendor ID:", selected_vendor["vendor_id"])
+    print("Company Name:", selected_vendor["company_name"])
 
     total_required_docs = len(DOCUMENT_CATEGORIES)
 
@@ -396,14 +435,7 @@ def generate_readiness_report(vendor_id):
 
     total_missing_docs = total_required_docs - total_submitted_docs
 
-    today = datetime.today().date()
-    expired_docs = []
-
-    for doc in selected_vendor["documents"]:
-        expiry_date = datetime.strptime(doc["expiry_date"], "%Y-%m-%d").date()
-
-        if expiry_date < today:
-            expired_docs.append(doc)
+    expired_docs = get_expired_documents(selected_vendor)
 
     total_expired_docs = len(expired_docs)
 
@@ -426,19 +458,15 @@ def generate_readiness_report(vendor_id):
 def review_vendor_submission(vendor_id):
     vendor_id = vendor_id.strip().upper()
 
-    selected_vendor = None
-
-    for vendor in vendors:
-        if vendor["vendor_id"] == vendor_id:
-            print("Vendor found successfully:\n")
-            selected_vendor = vendor
-            print("Vendor ID:", selected_vendor["vendor_id"])
-            print("Company Name:", selected_vendor["company_name"])
-            break
+    selected_vendor = get_vendor_by_id(vendor_id)
 
     if selected_vendor is None:
         print("Vendor not found.")
         return
+
+    print("Vendor found successfully:\n")
+    print("Vendor ID:", selected_vendor["vendor_id"])
+    print("Company Name:", selected_vendor["company_name"])
 
     print("Current Review Status:", selected_vendor["review"]["status"])
     print("Previous Review Comment:", selected_vendor["review"]["comment"])
